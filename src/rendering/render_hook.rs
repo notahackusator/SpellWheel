@@ -9,18 +9,19 @@ use crate::rendering::ITEM_WHEEL_DATA;
 use crate::rendering::display_item::DisplayItem;
 use crate::rendering::wheel_renderer::{WheelType, render_wheel};
 use crate::settings::Settings;
-use crate::{guard, set_hwnd, set_selected_quick_item_index, set_selected_spell_index};
+use crate::{guard, set_hwnd};
 use hudhook::{ImguiRenderLoop, RenderContext};
 use imgui::{Context, Ui, WindowFlags};
 use ordered_float::OrderedFloat;
-use crate::game_interface::queue_use_quick_item;
+use crate::game_interface::{queue_use_quick_item, set_selected_quick_item_index, set_selected_spell_index};
 use crate::gamepad::using_controller;
 use crate::icons::texture_manager::TextureManager;
 use crate::rendering::popup_renderer::{add_popup, draw_popups};
 use crate::settings::display_settings::DisplaySettings;
 
 pub struct RenderHook {
-    font: FontId,
+    text_font: FontId,
+    tech_font: FontId,
     display_spells: Vec<DisplayItem>,
     display_quick_items: Vec<DisplayItem>,
     display_settings: DisplaySettings,
@@ -32,7 +33,8 @@ pub struct RenderHook {
 impl RenderHook {
     pub fn new() -> Self {
         Self {
-            font: FontId::none(),
+            text_font: FontId::none(),
+            tech_font: FontId::none(),
             display_spells: vec![],
             display_quick_items: vec![],
             display_settings: DisplaySettings::new(),
@@ -81,7 +83,8 @@ impl ImguiRenderLoop for RenderHook {
 
             tracing::info!("Loading font...");
 
-            self.font = ctx.fonts().add_font(FontManager::generate_sources().as_ref()).into();
+            self.text_font = ctx.fonts().add_font(FontManager::generate_sources_text_font().as_ref()).into();
+            self.tech_font = ctx.fonts().add_font(FontManager::generate_sources_tech_font().as_ref()).into();
             tracing::info!("Font loaded");
             IconManager::load(render_context);
         );
@@ -111,7 +114,7 @@ impl ImguiRenderLoop for RenderHook {
 
     fn render(&mut self, ui: &mut Ui) {
         guard!(
-            let font = ui.push_font(self.font.into());
+            let font = ui.push_font(self.text_font.into());
             let (wheel_type, quick_items, spells) = ItemWheelData::get(|data|
                 (data.wheel_type, data.quick_items.clone(), data.spells.clone())
             );
@@ -187,6 +190,9 @@ impl ImguiRenderLoop for RenderHook {
                     let draw_list = ui.get_window_draw_list();
                     render_wheel(display_items, ui, &draw_list);
                 });
+
+            font.pop();
+            let font = ui.push_font(self.tech_font.into());
 
             ui.window("Settings")
                 .position([0.0, 0.0], imgui::Condition::Always)

@@ -1,8 +1,8 @@
 use crate::keyboard::listener::setup_listener;
 use crate::keyboard::listener::{Listener, ListenerStatus};
 use crate::settings::SettingsContext;
-use crate::settings::visual_toml_parser::{SettingsError, Span, check_errors, parse_toml};
-use imgui::{ColorStackToken, DrawListMut, InputTextCallbackHandler, InputTextMultilineCallback, StyleColor, StyleStackToken, StyleVar, TextCallbackData, Ui};
+use crate::settings::visual_toml_parser::{check_errors, parse_toml, ErrorType, SettingsError, Span};
+use imgui::{ColorStackToken, DrawListMut, ImColor32, InputTextCallbackHandler, InputTextMultilineCallback, StyleColor, StyleStackToken, StyleVar, TextCallbackData, Ui};
 use lazy_static::lazy_static;
 use std::cell::RefCell;
 use std::ops::Range;
@@ -61,17 +61,19 @@ impl GenericPop for ColorStackToken<'_> {
 
 pub struct DisplaySettings {
     pub text: String,
-    pub error: Option<SettingsError>,
+    pub errors: Vec<SettingsError>,
     pub toml_parse: Vec<Vec<Span>>,
     pub reload_stage: u8,
     pub listener: ListenerStatus,
     pub shown: bool,
+    // element states
+    pub visual_editor_toggle: bool,
 }
 
 impl DisplaySettings {
     pub fn new() -> Self {
         let text = SettingsContext::read_or_default().src.replace("\r", "");
-        let error = None;
+        let errors = vec![];
         let toml_parse = parse_toml(&text);
         let reload_stage = 0;
         let listener = setup_listener(
@@ -80,14 +82,19 @@ impl DisplaySettings {
             }
         );
         let shown = false;
-        Self {
+        // element states
+        let visual_editor_toggle = false;
+        let mut this = Self {
             text,
-            error,
+            errors,
             toml_parse,
             reload_stage,
             listener,
             shown,
-        }
+            visual_editor_toggle,
+        };
+        this.update_toml();
+        this
     }
 
     pub fn update(&mut self) {
@@ -99,7 +106,10 @@ impl DisplaySettings {
 
     pub fn update_toml(&mut self) {
         self.toml_parse = parse_toml(&self.text);
-        self.error = check_errors(&self.text);
+        self.errors = check_errors(&self.text);
+        for error in &mut self.errors {
+            error.line = self.text[..error.span.start].matches('\n').count();
+        }
     }
 
     pub fn edit(&mut self, ui: &Ui, pos: [f32; 2], size: [f32; 2]) -> EditCallback {
@@ -163,6 +173,9 @@ impl DisplaySettings {
         let [reload_button_min, reload_button_max, reload_button_text_pos] = Self::calc_button_sizes(
             ui, [save_button_max[0] + element_margin, save_button_min[1]], "Reload icons", element_padding
         );
+        let [visual_editor_min, visual_editor_max, _] = Self::calc_button_sizes(
+            ui, [reload_button_max[0] + element_margin, save_button_min[1]], "MMMMM", element_padding
+        );
         let screen_min = [origin[0] + padding_x, save_button_max[1] + element_margin];
         let screen_max = [screen_size[0] - padding_x, screen_size[1] - padding_y];
 
@@ -174,7 +187,7 @@ impl DisplaySettings {
 
         let mut scroll_origin = origin;
         scroll_origin[1] -= cb.scroll.take();
-        let mut caret_index = cb.cursor.take() as isize;
+        let caret_index = cb.cursor.take() as isize;
 
         let lines: Vec<&str> = self.text.split('\n').collect();
 
@@ -183,8 +196,10 @@ impl DisplaySettings {
         for (i, line) in lines.iter().enumerate() {
             let mut lw = ui.calc_text_size(line)[0];
 
-            if let Some(error) = &self.error && error.line == i {
-                lw += ui.calc_text_size(&error.msg)[0];
+            for error in &self.errors {
+                if error.line == i {
+                    lw += ui.calc_text_size(&error.msg)[0];
+                }
             }
 
             text_width = text_width.max(lw);
@@ -226,7 +241,19 @@ impl DisplaySettings {
             add_popup("Reloading icons, this could take a while...".to_string());
             self.reload_stage = 1;
         }
+        Self::toggle(ui, draw_list, "##visual_editor", visual_editor_min, visual_editor_max,
+                     (visual_editor_max[1] - visual_editor_min[1]) * 0.125,
+                     (visual_editor_max[1] - visual_editor_min[1]) * 0.4,
+                     [0.5, 0.5, 0.5, 1.0],
+                     [1.0; 4], &mut self.visual_editor_toggle
+        );
 
+        self.draw_text_editor(ui, draw_list, lh, screen_min, screen_max, caret_index, lines, inner_min, inner_max);
+    }
+
+    fn draw_text_editor(&self, ui: &Ui, draw_list: &DrawListMut, lh: f32, screen_min: [f32; 2],
+                        screen_max: [f32; 2], mut caret_index: isize, lines: Vec<&str>,
+                        inner_min: [f32; 2], inner_max: [f32; 2]) {
         draw_list.with_clip_rect(screen_min, screen_max, || {
             draw_list.add_rect(inner_min, inner_max, [0.1, 0.1, 0.1, 0.5]).filled(true).build();
             for (line_num, line) in lines.iter().enumerate() {
@@ -244,15 +271,21 @@ impl DisplaySettings {
                 }
 
                 // Render line error
-                if let Some(error) = &self.error && error.line == line_num {
-                    let lw = ui.calc_text_size(line)[0];
-                    let [ew, eh] = ui.calc_text_size(&error.msg);
-                    let c1 = [pos[0] + lw, pos[1]];
-                    draw_list
-                        .add_rect(c1, [c1[0] + ew, c1[1] + eh], [1.0, 0.0, 0.0, 1.0])
-                        .filled(true)
-                        .build();
-                    draw_list.add_text(c1, [1.0; 4], &error.msg);
+                for error in &self.errors {
+                    if error.line == line_num {
+                        let lw = ui.calc_text_size(line)[0];
+                        let [ew, eh] = ui.calc_text_size(&error.msg);
+                        let c1 = [pos[0] + lw, pos[1]];
+                        let col = match error.ty {
+                            ErrorType::Error => [1.0, 0.0, 0.0, 1.0],
+                            ErrorType::Warn => [1.0, 0.75, 0.0, 1.0],
+                        };
+                        draw_list
+                            .add_rect(c1, [c1[0] + ew, c1[1] + eh], col)
+                            .filled(true)
+                            .build();
+                        draw_list.add_text(c1, [1.0; 4], &error.msg);
+                    }
                 }
 
                 // Render caret
@@ -269,6 +302,26 @@ impl DisplaySettings {
                 caret_index -= line_len_with_newline;
             }
         });
+    }
+
+    fn toggle(ui: &Ui, draw_list: &DrawListMut, id: &str, c1: [f32; 2], c2: [f32; 2], slider_radius: f32, toggle_radius: f32,
+              slider_color: impl Into<ImColor32> + Clone, toggle_color: impl Into<ImColor32>, toggle_state: &mut bool) {
+        let off_pos = [c1[0] + toggle_radius, (c1[1] + c2[1]) / 2.0];
+        let on_pos = [c2[0] - toggle_radius, (c1[1] + c2[1]) / 2.0];
+
+        draw_list.add_circle(off_pos, slider_radius, slider_color.clone()).filled(true).build();
+        draw_list.add_circle(on_pos, slider_radius, slider_color.clone()).filled(true).build();
+        draw_list.add_line(off_pos, on_pos, slider_color).thickness(slider_radius * 2.0).build();
+        if *toggle_state {
+            draw_list.add_circle(on_pos, toggle_radius, toggle_color).filled(true).build();
+        } else {
+            draw_list.add_circle(off_pos, toggle_radius, toggle_color).filled(true).build();
+        }
+
+        ui.set_cursor_screen_pos(c1);
+        if ui.invisible_button(id, [c2[0] - c1[0], c2[1] - c1[1]]) {
+            *toggle_state = !*toggle_state;
+        }
     }
 
     fn button(ui: &Ui, draw_list: &DrawListMut, id: &str, c1: [f32; 2], c2: [f32; 2], text_pos: [f32; 2], text: &str) -> bool {

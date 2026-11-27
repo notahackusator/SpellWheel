@@ -16,6 +16,7 @@ pub enum FontDirection {
     Rtl,
 }
 pub const FONT_LATIN_BYTES: &[u8] = include_bytes!("../../assets/font_latin.ttf");
+pub const FONT_MONOSPACE_BYTES: &[u8] = include_bytes!("../../assets/font_monospace.ttf");
 pub type FontEntry = (&'static str, &'static str, FontDirection);
 pub const OTHER_FONTS: [FontEntry; 7] = [
     ("arabic.ttf", "araae", FontDirection::Rtl),
@@ -108,14 +109,22 @@ impl FontManager {
             .map(|fd| unsafe { mem::transmute::<&_, &'static _>(&fd.font_data) })
     }
 
-    pub fn generate_sources() -> Vec<FontSource<'static>> {
+    pub fn generate_sources_text_font() -> Vec<FontSource<'static>> {
+        Self::generate_sources(FONT_LATIN_BYTES)
+    }
+
+    pub fn generate_sources_tech_font() -> Vec<FontSource<'static>> {
+        Self::generate_sources(FONT_MONOSPACE_BYTES)
+    }
+
+    fn generate_sources(base: &'static [u8]) -> Vec<FontSource<'static>> {
         match FONT_MANAGER.get() {
-            Some(font_manager) => font_manager.read().expect("Couldn't read FONT_MANAGER").generate_sources_inner(),
+            Some(font_manager) => font_manager.read().expect("Couldn't read FONT_MANAGER").generate_sources_inner(base),
             None => {
                 tracing::warn!("FontManager not initialized");
                 vec![
                     FontSource::TtfData {
-                        data: FONT_LATIN_BYTES,
+                        data: base,
                         size_pixels: DEFAULT_FONT_HEIGHT,
                         config: Some(FontConfig {
                             glyph_ranges: FontGlyphRanges::default(),
@@ -130,10 +139,10 @@ impl FontManager {
         }
     }
 
-    fn generate_sources_inner(&self) -> Vec<FontSource<'static>> {
+    fn generate_sources_inner(&self, base: &'static [u8]) -> Vec<FontSource<'static>> {
         let mut font_sources: Vec<FontSource> = vec![
             FontSource::TtfData {
-                data: FONT_LATIN_BYTES,
+                data: base,
                 size_pixels: DEFAULT_FONT_HEIGHT,
                 config: Some(FontConfig {
                     glyph_ranges: FontGlyphRanges::default(),

@@ -56,6 +56,7 @@ use crate::settings::Settings;
 use crate::settings::display_settings::display_settings_open;
 use crate::xinput_hook::{install_xinput_hook, remove_xinput_hook, set_suppress_camera};
 use keyboard::listener::tick_listeners;
+use crate::game_interface::{poll_switch_item, poll_switch_spell};
 
 static HMODULE: OnceLock<usize> = OnceLock::new();
 
@@ -179,19 +180,6 @@ fn start(reload_handle: Handle<LevelFilter, Registry>) {
     );
 }
 
-lazy_static!(
-    static ref SELECTED_SPELL_INDEX: AtomicI32 = AtomicI32::new(-1);
-    static ref SELECTED_QUICK_ITEM_INDEX: AtomicI32 = AtomicI32::new(-1);
-);
-
-pub fn set_selected_spell_index(idx: i32) {
-    SELECTED_SPELL_INDEX.store(idx, Ordering::Relaxed);
-}
-
-pub fn set_selected_quick_item_index(idx: i32) {
-    SELECTED_QUICK_ITEM_INDEX.store(idx, Ordering::Relaxed);
-}
-
 // One may ask why I'm creating atomic structs in lazy statics.
 // Thour't a cunning fella, I assure ye! Thy suspicions are not misplaced.
 // Though alas, thou art mistaken.
@@ -283,38 +271,8 @@ fn tick(_fd4: &FD4TaskData, reload_handle: &Handle<LevelFilter, Registry>) {
         tick_listeners();
         install_io_hooks();
 
-        let selected_spell_index = SELECTED_SPELL_INDEX.load(Ordering::Relaxed);
-        if selected_spell_index != -1 {
-            let equip_magic_data = &mut game_data_man
-                .main_player_game_data
-                .equipment
-                .equip_magic_data;
-            #[cfg(feature = "extra-memory-slots-support")]
-            match expanded_memory_slots::select_spell(
-                equip_magic_data.as_ptr().cast(),
-                selected_spell_index,
-            ) {
-                SelectionResult::Applied => {}
-                SelectionResult::Unavailable => {
-                    equip_magic_data.selected_slot = selected_spell_index;
-                }
-                SelectionResult::Rejected => {
-                    tracing::warn!(
-                        "Expanded Memory Slots rejected spell index {selected_spell_index}"
-                    );
-                }
-            }
-            #[cfg(not(feature = "extra-memory-slots-support"))]
-            {
-                equip_magic_data.selected_slot = selected_spell_index;
-            }
-            SELECTED_SPELL_INDEX.store(-1, Ordering::Relaxed);
-        }
-        let selected_quick_item_index = SELECTED_QUICK_ITEM_INDEX.load(Ordering::Relaxed);
-        if selected_quick_item_index != -1 {
-            game_data_man.main_player_game_data.equipment.equip_item_data.selected_quick_slot = selected_quick_item_index;
-            SELECTED_QUICK_ITEM_INDEX.store(-1, Ordering::Relaxed);
-        }
+        poll_switch_spell(game_data_man);
+        poll_switch_item(game_data_man);
 
         #[cfg(feature = "extra-memory-slots-support")]
         let mut equipped_spells = Vec::with_capacity(expanded_memory_slots::MAX_SPELL_RECORDS);

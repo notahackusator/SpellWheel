@@ -1,4 +1,5 @@
-use crate::settings::Settings;
+use std::ops::Range;
+use crate::settings::SettingsParse;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tok {
@@ -127,38 +128,43 @@ pub fn parse_toml(src: &str) -> Vec<Vec<Span>> {
         .collect()
 }
 
-pub fn check_errors(src: &str) -> Option<SettingsError> {
+pub fn check_errors(src: &str) -> Vec<SettingsError> {
     // 1. Syntax errors
-    if let Err(e) = src.parse::<toml::Table>() {
-        return Some(SettingsError::from(&e, src));
+    if let Err(err) = src.parse::<toml::Table>() {
+        return vec![SettingsError::from(&err, None, ErrorType::Error)];
     }
     // 2. Schema errors
-    if let Err(e) = toml::from_str::<Settings>(src) {
-        return Some(SettingsError::from(&e, src));
+    match toml::from_str::<SettingsParse>(src) {
+        Ok(mut parse) => {
+            parse.errors.extend(parse.warnings.into_iter());
+            parse.errors
+        }
+        Err(err) => vec![SettingsError::from(&err, None, ErrorType::Warn)],
     }
-    None
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ErrorType {
+    Warn,
+    Error,
+}
+
+#[derive(Clone)]
 pub struct SettingsError {
+    pub ty: ErrorType,
+    pub span: Range<usize>,
+    pub msg: String,
     pub line: usize,
-    pub col_start: usize,
-    pub col_end: usize,
-    pub msg: String
 }
 
 impl SettingsError {
-    fn from(e: &toml::de::Error, src: &str) -> Self {
-        let span = e.span().unwrap_or(0..0);
-        let line_start = src[..span.start].rfind('\n').map_or(0, |p| p + 1);
-        let line = src[..span.start].matches('\n').count();
-        let line_end = src[line_start..].find('\n').map_or(src.len(), |p| line_start + p);
-        // zero-width span (e.g. "expected =" at EOL): underline the last char instead
-        let end = if span.end > span.start { span.end.min(line_end) } else { line_end.max(span.start + 1).min(src.len()) };
+    pub fn from(err: &toml::de::Error, span: Option<Range<usize>>, ty: ErrorType) -> Self {
+        let span = span.or(err.span()).unwrap_or(0..0);
         SettingsError {
-            line,
-            col_start: span.start - line_start,
-            col_end: end - line_start,
-            msg: e.message().to_string(),
+            ty,
+            span,
+            msg: err.message().to_string(),
+            line: 0,
         }
     }
 }

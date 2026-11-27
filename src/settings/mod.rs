@@ -7,6 +7,7 @@ use std::fs::{read_to_string, write};
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 use std::time::Duration;
 use crate::paths;
+use crate::settings::visual_toml_parser::{ErrorType, SettingsError};
 
 macro_rules! settings {
     ($($name:ident: $t:ty),*$(,)?) => {
@@ -21,29 +22,44 @@ macro_rules! settings {
             ),*
         }
 
-        impl<'de> serde::Deserialize<'de> for Settings {
+        #[derive(Clone, Default)]
+        pub struct SettingsParse {
+            pub settings: Settings,
+            pub warnings: Vec<SettingsError>,
+            pub errors: Vec<SettingsError>,
+        }
+
+        impl<'de> serde::Deserialize<'de> for SettingsParse {
             fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                use serde::de::{MapAccess, Visitor};
+                use serde::de::{MapAccess, Visitor, Error};
                 use std::fmt;
 
                 struct SettingsVisitor;
 
                 impl<'de> Visitor<'de> for SettingsVisitor {
-                    type Value = Settings;
+                    type Value = SettingsParse;
 
                     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
                         write!(f, "a settings map")
                     }
 
-                    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Settings, A::Error> {
-                        let mut this = Settings::default();
+                    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<SettingsParse, A::Error> {
+                        let mut this = SettingsParse::default();
 
-                        while let Some(key) = map.next_key::<String>()? {
-                            match key.as_str() {
+                        while let Some(key) = map.next_key::<toml::Spanned<String>>()? {
+                            match key.get_ref().as_str() {
                                 $(stringify!($name) => {
-                                    this.$name = map.next_value()?;
+                                    this.settings.$name = map.next_value()?;
                                 })*
-                                _ => { map.next_value::<serde::de::IgnoredAny>()?; }
+                                other => {
+                                    let warn = SettingsError::from(
+                                        &toml::de::Error::custom(&format!("Unknown field `{other}`")),
+                                        Some(key.span()),
+                                        ErrorType::Warn
+                                    );
+                                    this.warnings.push(warn);
+                                    map.next_value::<serde::de::IgnoredAny>()?;
+                                }
                             }
                         }
 
@@ -327,11 +343,11 @@ impl SettingsContext {
             }
         };
 
-        match toml::from_str(&src) {
-            Ok(settings) => {
+        match toml::from_str::<SettingsParse>(&src) {
+            Ok(parse) => {
                 SCRes::Ok(Self {
                     src: src.into(),
-                    settings,
+                    settings: parse.settings,
                 })
             }
             Err(err) => {
