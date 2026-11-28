@@ -10,6 +10,9 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_F10, VK_LSHIFT};
 use crate::rendering::popup_renderer::add_popup;
+use crate::ui::button::{Button, ButtonParams};
+use crate::ui::container::{Container, ContainerAlignment, ContainerLayout};
+use crate::ui::element::{UIElement, UIElementConstructor};
 
 lazy_static!(
     static ref IS_OPEN: AtomicBool = AtomicBool::new(false);
@@ -248,7 +251,27 @@ impl DisplaySettings {
                      [1.0; 4], &mut self.visual_editor_toggle
         );
 
-        self.draw_text_editor(ui, draw_list, lh, screen_min, screen_max, caret_index, lines, inner_min, inner_max);
+        if self.visual_editor_toggle {
+            self.draw_visual_editor(ui, draw_list, inner_min);
+        } else {
+            self.draw_text_editor(ui, draw_list, lh, screen_min, screen_max, caret_index, lines, inner_min, inner_max);
+        }
+    }
+
+    fn draw_visual_editor(&self, ui: &Ui, draw_list: &DrawListMut, inner_min: [f32; 2]) {
+        let mut settings_container = Container::new(
+            ContainerLayout::Vertical, ContainerAlignment::Start, 20.0, 10.0, 20.0
+        );
+
+        let button = Button::create_in_container(
+            &mut settings_container, ui, ButtonParams::new(
+                "##hello".to_string(), "Hello!".to_string(), [0.3, 0.3, 0.3, 1.0], [1.0; 4], None
+            )
+        );
+        settings_container.draw(ui, draw_list, inner_min);
+        if button.get::<Button>().is_some_and(|btn| btn.pressed()) {
+            add_popup("Pressed button!".to_string());
+        }
     }
 
     fn draw_text_editor(&self, ui: &Ui, draw_list: &DrawListMut, lh: f32, screen_min: [f32; 2],
