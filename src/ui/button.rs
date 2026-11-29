@@ -40,7 +40,7 @@ impl ButtonParams {
 impl UIElementConstructor for Button {
     type ConstructorParams = ButtonParams;
 
-    fn create_in_container(container: &mut Container, _ui: &Ui, params: Self::ConstructorParams) -> UIElementRef {
+    fn create_in_container(container: &mut Container, params: Self::ConstructorParams) -> UIElementRef {
         let this = Self {
             id: params.id,
             text: params.text,

@@ -11,8 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_F10, VK_LSHIFT};
 use crate::rendering::popup_renderer::add_popup;
 use crate::ui::button::{Button, ButtonParams};
-use crate::ui::container::{Container, ContainerAlignment, ContainerLayout};
-use crate::ui::element::{UIElement, UIElementConstructor};
+use crate::ui::checkbox::{Checkbox, CheckboxParams};
+use crate::ui::container::{Container, ContainerAlignment, ContainerLayout, ContainerParams};
+use crate::ui::element::{element, UIElement, UIElementConstructor};
+use crate::ui::text::{Text, TextParams};
 
 lazy_static!(
     static ref IS_OPEN: AtomicBool = AtomicBool::new(false);
@@ -69,6 +71,7 @@ pub struct DisplaySettings {
     pub reload_stage: u8,
     pub listener: ListenerStatus,
     pub shown: bool,
+    pub visual_editor_container: Container,
     // element states
     pub visual_editor_toggle: bool,
 }
@@ -85,6 +88,7 @@ impl DisplaySettings {
             }
         );
         let shown = false;
+        let visual_editor_container = Self::build_visual_editor_container();
         // element states
         let visual_editor_toggle = false;
         let mut this = Self {
@@ -94,6 +98,7 @@ impl DisplaySettings {
             reload_stage,
             listener,
             shown,
+            visual_editor_container,
             visual_editor_toggle,
         };
         this.update_toml();
@@ -182,53 +187,6 @@ impl DisplaySettings {
         let screen_min = [origin[0] + padding_x, save_button_max[1] + element_margin];
         let screen_max = [screen_size[0] - padding_x, screen_size[1] - padding_y];
 
-        let cb = self.edit(
-            ui,
-            [origin[0] + padding_x, save_button_max[1] + element_margin],
-            [screen_size[0] - padding_x * 2.0, screen_size[1] - padding_y * 2.0]
-        );
-
-        let mut scroll_origin = origin;
-        scroll_origin[1] -= cb.scroll.take();
-        let caret_index = cb.cursor.take() as isize;
-
-        let lines: Vec<&str> = self.text.split('\n').collect();
-
-        // Overall text dimensions
-        let mut text_width = 0.0f32;
-        for (i, line) in lines.iter().enumerate() {
-            let mut lw = ui.calc_text_size(line)[0];
-
-            for error in &self.errors {
-                if error.line == i {
-                    lw += ui.calc_text_size(&error.msg)[0];
-                }
-            }
-
-            text_width = text_width.max(lw);
-        }
-        let text_height = lines.len() as f32 * lh;
-
-        let inner_min = [
-            scroll_origin[0] + padding_x,
-            scroll_origin[1] + save_button_max[1] + element_margin
-        ];
-        let inner_max = [
-            inner_min[0] + text_width,
-            inner_min[1] + text_height
-        ];
-        let outer_min = [
-            origin[0],
-            origin[1]
-        ];
-        let outer_max = [
-            outer_min[0] + text_width + padding_x * 2.0,
-            outer_min[1] + text_height + padding_y * 2.0
-        ];
-
-        // Background
-        draw_list.add_rect(outer_min, outer_max, [0.2, 0.2, 0.2, 0.5]).filled(true).build();
-
         // Buttons
         if Self::button(ui, draw_list, "##save", save_button_min,
                      save_button_max, save_button_text_pos, "Save") {
@@ -252,28 +210,91 @@ impl DisplaySettings {
         );
 
         if self.visual_editor_toggle {
+            let inner_min = [
+                origin[0] + padding_x,
+                origin[1] + save_button_max[1] + element_margin
+            ];
+
             self.draw_visual_editor(ui, draw_list, inner_min);
         } else {
+            let cb = self.edit(
+                ui,
+                [origin[0] + padding_x, save_button_max[1] + element_margin],
+                [screen_size[0] - padding_x * 2.0, screen_size[1] - padding_y * 2.0]
+            );
+
+            let mut scroll_origin = origin;
+            scroll_origin[1] -= cb.scroll.take();
+            let caret_index = cb.cursor.take() as isize;
+
+            let lines: Vec<&str> = self.text.split('\n').collect();
+
+            // Overall text dimensions
+            let mut text_width = 0.0f32;
+            for (i, line) in lines.iter().enumerate() {
+                let mut lw = ui.calc_text_size(line)[0];
+
+                for error in &self.errors {
+                    if error.line == i {
+                        lw += ui.calc_text_size(&error.msg)[0];
+                    }
+                }
+
+                text_width = text_width.max(lw);
+            }
+            let text_height = lines.len() as f32 * lh;
+
+            let inner_min = [
+                scroll_origin[0] + padding_x,
+                scroll_origin[1] + save_button_max[1] + element_margin
+            ];
+            let inner_max = [
+                inner_min[0] + text_width,
+                inner_min[1] + text_height
+            ];
+            let outer_min = [
+                origin[0],
+                origin[1]
+            ];
+            let outer_max = [
+                outer_min[0] + text_width + padding_x * 2.0,
+                outer_min[1] + text_height + padding_y * 2.0
+            ];
+
+            // Background
+            draw_list.add_rect(outer_min, outer_max, [0.2, 0.2, 0.2, 0.5]).filled(true).build();
+
             self.draw_text_editor(ui, draw_list, lh, screen_min, screen_max, caret_index, lines, inner_min, inner_max);
         }
     }
 
-    fn draw_visual_editor(&self, ui: &Ui, draw_list: &DrawListMut, inner_min: [f32; 2]) {
-        let mut settings_container = Container::new(
+    fn build_visual_editor_container() -> Container {
+        let mut visual_editor_container = Container::new(
             ContainerLayout::Vertical, ContainerAlignment::Start, 20.0, 10.0, 20.0
         );
 
-        let button = Button::create_in_container(
-            &mut settings_container, ui, ButtonParams::new(
-                "##hello".to_string(), "Hello!".to_string(), [0.3, 0.3, 0.3, 1.0], [1.0; 4], None
+        let spell_wheel_container = Container::create_in_container(
+            &mut visual_editor_container, ContainerParams::new(
+                ContainerLayout::Horizontal, ContainerAlignment::Middle, 10.0, 10.0, 0.0
             )
         );
-        settings_container.draw(ui, draw_list, inner_min);
-        if button.get::<Button>().is_some_and(|btn| btn.pressed()) {
-            add_popup("Pressed button!".to_string());
-        }
+        element!(spell_wheel_container: Container; else visual_editor_container);
+        let _text = Text::create_in_container(
+            &mut spell_wheel_container, TextParams::new(
+                "##lbl_sp_whl_on".to_string(), "Spell wheel enabled:".to_string(), [1.0; 4],
+            )
+        );
+        let _check = Checkbox::create_in_container(
+            &mut spell_wheel_container, CheckboxParams::new(
+                "##sp_whl_on".to_string(), [0.8, 0.8, 0.8, 1.0], [0.3, 0.3, 0.3, 1.0], 5.0, None
+            )
+        );
+        visual_editor_container
     }
 
+    fn draw_visual_editor(&mut self, ui: &Ui, draw_list: &DrawListMut, inner_min: [f32; 2]) {
+        self.visual_editor_container.draw(ui, draw_list, inner_min);
+    }
     fn draw_text_editor(&self, ui: &Ui, draw_list: &DrawListMut, lh: f32, screen_min: [f32; 2],
                         screen_max: [f32; 2], mut caret_index: isize, lines: Vec<&str>,
                         inner_min: [f32; 2], inner_max: [f32; 2]) {

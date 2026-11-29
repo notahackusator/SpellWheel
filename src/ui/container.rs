@@ -74,10 +74,23 @@ pub struct ContainerParams {
     pub padding: f32,
 }
 
+impl ContainerParams {
+    pub fn new(layout: ContainerLayout, alignment: ContainerAlignment, element_margin: f32,
+               element_padding: f32, padding: f32) -> Self {
+        Self {
+            layout,
+            alignment,
+            element_margin,
+            element_padding,
+            padding,
+        }
+    }
+}
+
 impl UIElementConstructor for Container {
     type ConstructorParams = ContainerParams;
 
-    fn create_in_container(container: &mut Container, _ui: &Ui, params: Self::ConstructorParams) -> UIElementRef {
+    fn create_in_container(container: &mut Container, params: Self::ConstructorParams) -> UIElementRef {
         let this = Self {
             layout: params.layout,
             alignment: params.alignment,
