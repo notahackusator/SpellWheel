@@ -67,16 +67,20 @@ impl UIElement for Checkbox {
     fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2]) {
         ui.set_cursor_screen_pos(at);
         let size = self.total_size(ui);
+
         let rect = draw_list.add_rect(at, [at[0] + size[0], at[1] + size[1]], self.bg_color).rounding(10.0);
+        rect.thickness(self.border).build();
+
         if self.pressed {
-            rect.thickness(self.border).filled(true).build();
+            let rect = draw_list.add_rect(at, [at[0] + size[0], at[1] + size[1]], self.bg_color).rounding(10.0);
+            rect.filled(true).build();
             let [tw, th] = ui.calc_text_size("V");
             draw_list.add_text([at[0] + (size[0] - tw) / 2.0, at[1] + (size[1] - th) / 2.0], self.check_color, "V");
         } else {
-            rect.thickness(self.border).build();
             let [tw, th] = ui.calc_text_size(" ");
             draw_list.add_text([at[0] + (size[0] - tw) / 2.0, at[1] + (size[1] - th) / 2.0], self.check_color, " ");
         }
+
         if ui.invisible_button(&self.id, size) {
             self.pressed = !self.pressed;
         }

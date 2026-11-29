@@ -1,19 +1,28 @@
 pub mod display_settings;
 pub mod visual_toml_parser;
 
+use std::any::{Any, TypeId};
 use crate::debugging::{run_every, run_once};
 use lazy_static::lazy_static;
 use std::fs::{read_to_string, write};
+use std::marker::PhantomData;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 use std::time::Duration;
+use strum_macros::EnumIter;
 use crate::paths;
 use crate::settings::visual_toml_parser::{ErrorType, SettingsError};
 
 macro_rules! settings {
-    ($($name:ident: $t:ty),*$(,)?) => {
+    ($($name:ident: $t:ty | $ui_type:expr),*$(,)?) => {
         pub const KEYS: &[&str] = &[
             $(stringify!($name),)*
         ];
+
+        pub fn get_ui_fields() -> Vec<(&'static str, UIType)> {
+            vec![
+                $((stringify!($name), $ui_type)),*
+            ]
+        }
 
         #[derive(Clone)]
         pub struct Settings {
@@ -84,36 +93,36 @@ macro_rules! settings {
 }
 
 settings!(
-    spell_wheel_enabled: bool,
-    item_wheel_enabled: bool,
-    spells_key: String,
-    quick_items_key: String,
-    spell_wheel_input_type: String,
-    item_wheel_input_type: String,
-    scrolling_toggles_wheel: bool,
-    use_item_on_release: bool,
-    style: String,
-    highlight_time: f32,
-    highlight_expansion: f32,
-    controller_wheel_open_delay: f32,
-    center_on_close: bool,
-    switch_instantly: bool,
-    item_names: String,
-    text_shadows: bool,
-    icon_tint: [f32; 4],
-    icon_background_tint: [f32; 4],
-    name_tint: [f32; 4],
-    font_scale_multiplier: f32,
-    icon_scale_multiplier: f32,
-    radius_multiplier: f32,
-    mouse_min_radius: f32,
-    controller_min_radius: f32,
-    mods: Vec<String>,
-    modded_spells: Vec<String>,
-    await_xinput_hook: bool,
-    debugging: bool,
-    timing_offset: f32,
-    force_rgba: bool,
+    spell_wheel_enabled: bool | UIType::Checkbox,
+    item_wheel_enabled: bool | UIType::Checkbox,
+    spells_key: String | UIType::Keys,
+    quick_items_key: String | UIType::Keys,
+    spell_wheel_input_type: String | unsafe { enum_ui_type::<InputType>() },
+    item_wheel_input_type: String | unsafe { enum_ui_type::<InputType>() },
+    scrolling_toggles_wheel: bool | UIType::Checkbox,
+    use_item_on_release: bool | UIType::Checkbox,
+    style: String | unsafe { enum_ui_type::<Style>() },
+    highlight_time: f32 | UIType::Slider(0.0, 5.0),
+    highlight_expansion: f32 | UIType::Slider(0.0, 5.0),
+    controller_wheel_open_delay: f32 | UIType::Slider(0.0, 5.0),
+    center_on_close: bool | UIType::Checkbox,
+    switch_instantly: bool | UIType::Checkbox,
+    item_names: String | unsafe { enum_ui_type::<ItemNames>() },
+    text_shadows: bool | UIType::Checkbox,
+    icon_tint: [f32; 4] | UIType::Color,
+    icon_background_tint: [f32; 4] | UIType::Color,
+    name_tint: [f32; 4] | UIType::Color,
+    font_scale_multiplier: f32 | UIType::Slider(0.0, 5.0),
+    icon_scale_multiplier: f32 | UIType::Slider(0.0, 5.0),
+    radius_multiplier: f32 | UIType::Slider(0.0, 5.0),
+    mouse_min_radius: f32 | UIType::Slider(0.0, 1.0),
+    controller_min_radius: f32 | UIType::Slider(0.0, 1.0),
+    mods: Vec<String> | UIType::Files,
+    modded_spells: Vec<String> | UIType::Files,
+    await_xinput_hook: bool | UIType::Checkbox,
+    debugging: bool | UIType::Checkbox,
+    timing_offset: f32 | UIType::Slider(0.0, 20.0),
+    force_rgba: bool | UIType::Checkbox,
 );
 
 pub fn spell_wheel_enabled() -> bool {
@@ -236,7 +245,26 @@ pub const fn force_rgba() -> bool {
     false
 }
 
-#[derive(Clone, Copy, Debug)]
+pub enum UIType {
+    Checkbox,
+    Slider(f32, f32),
+    Color,
+    Keys,
+    Enum {
+        str_to_t: Box<dyn Fn(&dyn Any) -> dyn Any>,
+        t_to_str: Box<dyn Fn(&dyn Any) -> &'static str>,
+    },
+    Files,
+}
+
+unsafe fn enum_ui_type<T>() -> UIType {
+    UIType::Enum {
+        str_to_t: Box::new(|str| str.downcast_ref::<dyn AsRef<str>>().unwrap().clone().into()),
+        t_to_str: Box::new(|t| t.downcast_ref::<T>().unwrap().clone().into()),
+    }
+}
+
+#[derive(Clone, Copy, Debug, EnumIter)]
 pub enum ItemNames {
     Show,
     Center,
@@ -254,7 +282,17 @@ impl<S: AsRef<str>> From<S> for ItemNames {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+impl Into<&'static str> for ItemNames {
+    fn into(self) -> &'static str {
+        match self {
+            ItemNames::Show => "show",
+            ItemNames::Center => "center",
+            ItemNames::Hide => "hide",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, EnumIter)]
 pub enum Style {
     Simple,
     Pretty
@@ -270,7 +308,16 @@ impl<S: AsRef<str>> From<S> for Style {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+impl Into<&'static str> for Style {
+    fn into(self) -> &'static str {
+        match self {
+            Style::Simple => "simple",
+            Style::Pretty => "pretty",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, EnumIter)]
 pub enum InputType {
     Hold,
     Toggle
@@ -282,6 +329,15 @@ impl<S: AsRef<str>> From<S> for InputType {
             "hold" => Self::Hold,
             "toggle" => Self::Toggle,
             _ => Self::Hold,
+        }
+    }
+}
+
+impl Into<&'static str> for InputType {
+    fn into(self) -> &'static str {
+        match self {
+            Self::Hold => "hold",
+            Self::Toggle => "toggle",
         }
     }
 }

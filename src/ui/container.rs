@@ -1,6 +1,6 @@
 use imgui::{DrawListMut, Ui};
 use ordered_float::OrderedFloat;
-use crate::ui::element::{UIElement, UIElementConstructor, UIElementRef};
+use crate::ui::element::{element, UIElement, UIElementConstructor, UIElementRef};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ContainerLayout {
@@ -63,6 +63,20 @@ impl Container {
 
     pub fn add_element(&mut self, element: UIElementRef) {
         self.elements.push(element);
+    }
+
+    pub fn with_container<F: FnOnce(&mut Container) -> &mut Container>(&mut self, params: ContainerParams, f: F) -> &mut Self {
+        let c = Self::create_in_container(self, params);
+        element!(c: Container; else self);
+        f(&mut *c);
+        self
+    }
+
+    pub fn with<TElement: UIElement + UIElementConstructor<ConstructorParams = TParam>, TParam>(
+        &mut self, p: TParam) -> &mut Self {
+
+        TElement::create_in_container(self, p);
+        self
     }
 }
 

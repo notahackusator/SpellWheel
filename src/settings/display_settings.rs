@@ -14,6 +14,7 @@ use crate::ui::button::{Button, ButtonParams};
 use crate::ui::checkbox::{Checkbox, CheckboxParams};
 use crate::ui::container::{Container, ContainerAlignment, ContainerLayout, ContainerParams};
 use crate::ui::element::{element, UIElement, UIElementConstructor};
+use crate::ui::setting::{Setting, SettingParams};
 use crate::ui::text::{Text, TextParams};
 
 lazy_static!(
@@ -272,23 +273,21 @@ impl DisplaySettings {
         let mut visual_editor_container = Container::new(
             ContainerLayout::Vertical, ContainerAlignment::Start, 20.0, 10.0, 20.0
         );
-
-        let spell_wheel_container = Container::create_in_container(
-            &mut visual_editor_container, ContainerParams::new(
+        visual_editor_container
+            .with_container(ContainerParams::new(
                 ContainerLayout::Horizontal, ContainerAlignment::Middle, 10.0, 10.0, 0.0
-            )
-        );
-        element!(spell_wheel_container: Container; else visual_editor_container);
-        let _text = Text::create_in_container(
-            &mut spell_wheel_container, TextParams::new(
-                "##lbl_sp_whl_on".to_string(), "Spell wheel enabled:".to_string(), [1.0; 4],
-            )
-        );
-        let _check = Checkbox::create_in_container(
-            &mut spell_wheel_container, CheckboxParams::new(
-                "##sp_whl_on".to_string(), [0.8, 0.8, 0.8, 1.0], [0.3, 0.3, 0.3, 1.0], 5.0, None
-            )
-        );
+            ), |spell_wheel_container| spell_wheel_container
+                .with::<Text, _>(TextParams::new(
+                    "##lbl_sp_whl_on".to_string(), "Spell wheel enabled:".to_string(), [1.0; 4]
+                ))
+                .with::<Checkbox, _>(CheckboxParams::new(
+                    "##sp_whl_on".to_string(), [0.8, 0.8, 0.8, 1.0], [0.3, 0.3, 0.3, 1.0], 5.0, None
+                )))
+            .with::<Setting<Checkbox>, _>(SettingParams::new(
+                "##lbl_it_whl_on".to_string(), "Item wheel enabled:".to_string(), [1.0; 4],
+                CheckboxParams::new("##it_whl_on".to_string(), [0.8, 0.8, 0.8, 1.0], [0.3, 0.3, 0.3, 1.0], 5.0, None)
+            ));
+
         visual_editor_container
     }
 
