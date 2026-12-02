@@ -1,6 +1,6 @@
 use crate::keyboard::listener::setup_listener;
 use crate::keyboard::listener::{Listener, ListenerStatus};
-use crate::settings::SettingsContext;
+use crate::settings::{get_ui_fields, SettingsContext, UIType};
 use crate::settings::visual_toml_parser::{check_errors, parse_toml, ErrorType, SettingsError, Span};
 use imgui::{ColorStackToken, DrawListMut, ImColor32, InputTextCallbackHandler, InputTextMultilineCallback, StyleColor, StyleStackToken, StyleVar, TextCallbackData, Ui};
 use lazy_static::lazy_static;
@@ -15,6 +15,7 @@ use crate::ui::checkbox::{Checkbox, CheckboxParams};
 use crate::ui::container::{Container, ContainerAlignment, ContainerLayout, ContainerParams};
 use crate::ui::element::{element, UIElement, UIElementConstructor};
 use crate::ui::setting::{Setting, SettingParams};
+use crate::ui::slider::{Slider, SliderParams};
 use crate::ui::text::{Text, TextParams};
 
 lazy_static!(
@@ -273,20 +274,32 @@ impl DisplaySettings {
         let mut visual_editor_container = Container::new(
             ContainerLayout::Vertical, ContainerAlignment::Start, 20.0, 10.0, 20.0
         );
-        visual_editor_container
-            .with_container(ContainerParams::new(
-                ContainerLayout::Horizontal, ContainerAlignment::Middle, 10.0, 10.0, 0.0
-            ), |spell_wheel_container| spell_wheel_container
-                .with::<Text, _>(TextParams::new(
-                    "##lbl_sp_whl_on".to_string(), "Spell wheel enabled:".to_string(), [1.0; 4]
-                ))
-                .with::<Checkbox, _>(CheckboxParams::new(
-                    "##sp_whl_on".to_string(), [0.8, 0.8, 0.8, 1.0], [0.3, 0.3, 0.3, 1.0], 5.0, None
-                )))
-            .with::<Setting<Checkbox>, _>(SettingParams::new(
-                "##lbl_it_whl_on".to_string(), "Item wheel enabled:".to_string(), [1.0; 4],
-                CheckboxParams::new("##it_whl_on".to_string(), [0.8, 0.8, 0.8, 1.0], [0.3, 0.3, 0.3, 1.0], 5.0, None)
-            ));
+        for (key, name, ui_type) in get_ui_fields() {
+            let Some(name) = name else {
+                continue;
+            };
+            match ui_type {
+                UIType::Checkbox => {
+                    visual_editor_container.with::<Setting<Checkbox>, _>(SettingParams::new(
+                        format!("##{key}_label"), name.to_string(), [1.0; 4], CheckboxParams::new(
+                            format!("##{key}_checkbox"), [0.8, 0.8, 0.8, 1.0], [0.3, 0.3, 0.3, 1.0], 5.0, None
+                        )
+                    ));
+                }
+                UIType::Slider(a, b) => {
+                    visual_editor_container.with::<Setting<Slider>, _>(SettingParams::new(
+                        format!("##{key}_label"), name.to_string(), [1.0; 4], SliderParams::new(
+                            format!("##{key}_slider"), [0.3, 0.3, 0.3, 1.0], [0.8, 0.8, 0.8, 1.0],
+                            50.0, 5.0, 10.0, a, b, None
+                        )
+                    ));
+                }
+                UIType::Color => {}
+                UIType::Keys => {}
+                UIType::Enum { .. } => {}
+                UIType::Files => {}
+            }
+        }
 
         visual_editor_container
     }

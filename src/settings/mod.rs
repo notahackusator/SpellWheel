@@ -13,14 +13,14 @@ use crate::paths;
 use crate::settings::visual_toml_parser::{ErrorType, SettingsError};
 
 macro_rules! settings {
-    ($($name:ident: $t:ty | $ui_type:expr),*$(,)?) => {
+    ($($name:ident: $t:ty, ($ui_name:expr; $ui_type:expr)),*$(,)?) => {
         pub const KEYS: &[&str] = &[
             $(stringify!($name),)*
         ];
 
-        pub fn get_ui_fields() -> Vec<(&'static str, UIType)> {
+        pub fn get_ui_fields() -> Vec<(&'static str, Option<&'static str>, UIType)> {
             vec![
-                $((stringify!($name), $ui_type)),*
+                $((stringify!($name), $ui_name, $ui_type)),*
             ]
         }
 
@@ -93,36 +93,36 @@ macro_rules! settings {
 }
 
 settings!(
-    spell_wheel_enabled: bool | UIType::Checkbox,
-    item_wheel_enabled: bool | UIType::Checkbox,
-    spells_key: String | UIType::Keys,
-    quick_items_key: String | UIType::Keys,
-    spell_wheel_input_type: String | unsafe { enum_ui_type::<InputType>() },
-    item_wheel_input_type: String | unsafe { enum_ui_type::<InputType>() },
-    scrolling_toggles_wheel: bool | UIType::Checkbox,
-    use_item_on_release: bool | UIType::Checkbox,
-    style: String | unsafe { enum_ui_type::<Style>() },
-    highlight_time: f32 | UIType::Slider(0.0, 5.0),
-    highlight_expansion: f32 | UIType::Slider(0.0, 5.0),
-    controller_wheel_open_delay: f32 | UIType::Slider(0.0, 5.0),
-    center_on_close: bool | UIType::Checkbox,
-    switch_instantly: bool | UIType::Checkbox,
-    item_names: String | unsafe { enum_ui_type::<ItemNames>() },
-    text_shadows: bool | UIType::Checkbox,
-    icon_tint: [f32; 4] | UIType::Color,
-    icon_background_tint: [f32; 4] | UIType::Color,
-    name_tint: [f32; 4] | UIType::Color,
-    font_scale_multiplier: f32 | UIType::Slider(0.0, 5.0),
-    icon_scale_multiplier: f32 | UIType::Slider(0.0, 5.0),
-    radius_multiplier: f32 | UIType::Slider(0.0, 5.0),
-    mouse_min_radius: f32 | UIType::Slider(0.0, 1.0),
-    controller_min_radius: f32 | UIType::Slider(0.0, 1.0),
-    mods: Vec<String> | UIType::Files,
-    modded_spells: Vec<String> | UIType::Files,
-    await_xinput_hook: bool | UIType::Checkbox,
-    debugging: bool | UIType::Checkbox,
-    timing_offset: f32 | UIType::Slider(0.0, 20.0),
-    force_rgba: bool | UIType::Checkbox,
+    spell_wheel_enabled: bool, (Some("Spell wheel enabled: "); UIType::Checkbox),
+    item_wheel_enabled: bool, (Some("Item wheel enabled: "); UIType::Checkbox),
+    spells_key: String, (Some("Spell wheel input: "); UIType::Keys),
+    quick_items_key: String, (Some("Item wheel input: "); UIType::Keys),
+    spell_wheel_input_type: String, (Some("Spell wheel input type: "); unsafe { enum_ui_type::<InputType>() }),
+    item_wheel_input_type: String, (Some("Item wheel input type: "); unsafe { enum_ui_type::<InputType>() }),
+    scrolling_toggles_wheel: bool, (Some("Scrolling toggles wheel: "); UIType::Checkbox),
+    use_item_on_release: bool, (Some("Use item on release: "); UIType::Checkbox),
+    style: String, (Some("Style "); unsafe { enum_ui_type::<Style>() }),
+    highlight_time: f32, (Some("Highlight time: "); UIType::Slider(0.0, 5.0)),
+    highlight_expansion: f32, (Some("Highlight expansion: "); UIType::Slider(0.0, 5.0)),
+    controller_wheel_open_delay: f32, (Some("Controller wheel open delay: "); UIType::Slider(0.0, 5.0)),
+    center_on_close: bool, (Some("Center on close: "); UIType::Checkbox),
+    switch_instantly: bool, (Some("Switch instantly: "); UIType::Checkbox),
+    item_names: String, (Some("Name display: "); unsafe { enum_ui_type::<ItemNames>() }),
+    text_shadows: bool, (Some("Text shadows: "); UIType::Checkbox),
+    icon_tint: [f32; 4], (Some("Icon tint: "); UIType::Color),
+    icon_background_tint: [f32; 4], (Some("Icon background tint: "); UIType::Color),
+    name_tint: [f32; 4], (Some("Name tint: "); UIType::Color),
+    font_scale_multiplier: f32, (Some("Font size: "); UIType::Slider(0.0, 5.0)),
+    icon_scale_multiplier: f32, (Some("Icon size: "); UIType::Slider(0.0, 5.0)),
+    radius_multiplier: f32, (Some("Wheel radius: "); UIType::Slider(0.0, 5.0)),
+    mouse_min_radius: f32, (Some("Mouse minimum radius: "); UIType::Slider(0.0, 1.0)),
+    controller_min_radius: f32, (Some("Controller minimum radius: "); UIType::Slider(0.0, 1.0)),
+    mods: Vec<String>, (Some("Mods: "); UIType::Files),
+    modded_spells: Vec<String>, (None; UIType::Files),
+    await_xinput_hook: bool, (Some("Await XInput hook: "); UIType::Checkbox),
+    debugging: bool, (Some("Debugging: "); UIType::Checkbox),
+    timing_offset: f32, (Some("Timing offset: "); UIType::Slider(0.0, 20.0)),
+    force_rgba: bool, (Some("Force RGBA: "); UIType::Checkbox),
 );
 
 pub fn spell_wheel_enabled() -> bool {
@@ -251,16 +251,29 @@ pub enum UIType {
     Color,
     Keys,
     Enum {
-        str_to_t: Box<dyn Fn(&dyn Any) -> dyn Any>,
-        t_to_str: Box<dyn Fn(&dyn Any) -> &'static str>,
+        str_to_t: FromStrFn,
+        t_to_str: IntoStrFn,
     },
     Files,
 }
 
-unsafe fn enum_ui_type<T>() -> UIType {
+type FromStrFn = fn(&dyn Any) -> Box<dyn Any>;
+type IntoStrFn = fn(&dyn Any) -> &'static str;
+
+fn from_adapter<T, S>(value: &dyn Any) -> Box<dyn Any> where T: From<S> + 'static, S: AsRef<str> + Clone + 'static {
+    Box::new(T::from(
+        value.downcast_ref::<S>().unwrap().clone()
+    ))
+}
+
+fn into_adapter<T>(value: &dyn Any) -> &'static str where T: Into<&'static str> + Clone + 'static {
+    value.downcast_ref::<T>().unwrap().clone().into()
+}
+
+unsafe fn enum_ui_type<T: for<'a> From<&'a str> + Into<&'static str> + Clone + 'static>() -> UIType {
     UIType::Enum {
-        str_to_t: Box::new(|str| str.downcast_ref::<dyn AsRef<str>>().unwrap().clone().into()),
-        t_to_str: Box::new(|t| t.downcast_ref::<T>().unwrap().clone().into()),
+        str_to_t: from_adapter::<T, &str>,
+        t_to_str: into_adapter::<T>,
     }
 }
 
