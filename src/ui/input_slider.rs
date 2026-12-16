@@ -1,7 +1,7 @@
 use crate::ui::container::{Container, ContainerAlignment, ContainerLayout};
 use crate::ui::element::{element, UIElement, UIElementConstructor, UIElementRef};
 use crate::ui::input::{Input, InputParams, InputType};
-use crate::ui::slider::{Slider, SliderParams};
+use crate::ui::slider::{Slider, SliderParams, TrackColor};
 use imgui::{DrawListMut, Ui};
 
 struct PrevStates(InputType, f32);
@@ -86,5 +86,39 @@ impl InputSlider {
         }
 
         Some(())
+    }
+
+    pub fn set_track_color(&mut self, track_color: TrackColor) {
+        let Some(slider) = self.container.get_element(0) else { return; };
+        element!(slider: Slider; else ());
+        slider.set_track_color(track_color);
+    }
+
+    pub fn set_normalized_position(&mut self, pos: f32) {
+        let Some(slider) = self.container.get_element(0) else { return; };
+        element!(slider: Slider; else ());
+        slider.set_normalized_position(pos);
+        drop(slider);
+        self.update();
+    }
+
+    pub fn set_position(&mut self, pos: f32) {
+        let Some(slider) = self.container.get_element(0) else { return; };
+        element!(slider: Slider; else ());
+        slider.set_position(pos);
+        drop(slider);
+        self.update();
+    }
+
+    pub fn normalized_position(&self) -> f32 {
+        let Some(slider) = self.container.get_element(0) else { return 0.0; };
+        element!(slider: Slider; else 0.0);
+        slider.normalized_position()
+    }
+
+    pub fn position(&self) -> f32 {
+        let Some(slider) = self.container.get_element(0) else { return 0.0; };
+        element!(slider: Slider; else 0.0);
+        slider.position()
     }
 }

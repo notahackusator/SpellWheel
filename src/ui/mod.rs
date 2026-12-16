@@ -7,3 +7,5 @@ pub mod setting;
 pub mod slider;
 pub mod input;
 pub mod input_slider;
+pub mod color;
+pub mod enum_element;

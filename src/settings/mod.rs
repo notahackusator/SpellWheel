@@ -8,6 +8,7 @@ use std::fs::{read_to_string, write};
 use std::marker::PhantomData;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 use std::time::Duration;
+use strum::IntoEnumIterator;
 use strum_macros::EnumIter;
 use crate::paths;
 use crate::settings::visual_toml_parser::{ErrorType, SettingsError};
@@ -251,14 +252,16 @@ pub enum UIType {
     Color,
     Keys,
     Enum {
+        variants: Vec<Box<dyn Any>>,
+        default: usize,
         str_to_t: FromStrFn,
         t_to_str: IntoStrFn,
     },
     Files,
 }
 
-type FromStrFn = fn(&dyn Any) -> Box<dyn Any>;
-type IntoStrFn = fn(&dyn Any) -> &'static str;
+pub type FromStrFn = fn(&dyn Any) -> Box<dyn Any>;
+pub type IntoStrFn = fn(&dyn Any) -> &'static str;
 
 fn from_adapter<T, S>(value: &dyn Any) -> Box<dyn Any> where T: From<S> + 'static, S: AsRef<str> + Clone + 'static {
     Box::new(T::from(
@@ -270,18 +273,26 @@ fn into_adapter<T>(value: &dyn Any) -> &'static str where T: Into<&'static str> 
     value.downcast_ref::<T>().unwrap().clone().into()
 }
 
-unsafe fn enum_ui_type<T: for<'a> From<&'a str> + Into<&'static str> + Clone + 'static>() -> UIType {
+unsafe fn enum_ui_type<T: for<'a> From<&'a str> + Into<&'static str> + IntoEnumIterator + Default + PartialEq + Clone + 'static>() -> UIType {
     UIType::Enum {
+        variants: T::iter().map(|t| Box::new(t) as Box<dyn Any>).collect(),
+        default: T::iter().position(|x| x == T::default()).unwrap_or(0),
         str_to_t: from_adapter::<T, &str>,
         t_to_str: into_adapter::<T>,
     }
 }
 
-#[derive(Clone, Copy, Debug, EnumIter)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, EnumIter)]
 pub enum ItemNames {
     Show,
     Center,
     Hide
+}
+
+impl Default for ItemNames {
+    fn default() -> Self {
+        Self::Show
+    }
 }
 
 impl<S: AsRef<str>> From<S> for ItemNames {
@@ -311,6 +322,12 @@ pub enum Style {
     Pretty
 }
 
+impl Default for Style {
+    fn default() -> Self {
+        Self::Pretty
+    }
+}
+
 impl<S: AsRef<str>> From<S> for Style {
     fn from(value: S) -> Self {
         match value.as_ref().to_lowercase().as_str() {
@@ -334,6 +351,12 @@ impl Into<&'static str> for Style {
 pub enum InputType {
     Hold,
     Toggle
+}
+
+impl Default for InputType {
+    fn default() -> Self {
+        InputType::Hold
+    }
 }
 
 impl<S: AsRef<str>> From<S> for InputType {

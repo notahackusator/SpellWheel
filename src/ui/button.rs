@@ -3,12 +3,12 @@ use crate::ui::container::Container;
 use crate::ui::element::{UIElement, UIElementConstructor, UIElementRef};
 
 pub struct Button {
-    id: String,
-    text: String,
-    bg_color: [f32; 4],
-    text_color: [f32; 4],
-    padding: f32,
-    pressed: bool,
+    pub id: String,
+    pub text: String,
+    pub bg_color: [f32; 4],
+    pub text_color: [f32; 4],
+    pub padding: f32,
+    pub pressed: bool,
 }
 
 impl Button {

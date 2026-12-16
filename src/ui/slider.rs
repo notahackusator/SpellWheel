@@ -4,9 +4,14 @@ use crate::ui::container::Container;
 use crate::ui::element::{UIElement, UIElementConstructor, UIElementRef};
 use crate::util::Interpolate;
 
+pub enum TrackColor {
+    Single([f32; 4]),
+    Gradient([[f32; 4]; 2])
+}
+
 pub struct Slider {
     id: String,
-    track_color: [f32; 4],
+    track_color: TrackColor,
     slider_color: [f32; 4],
     track_width: f32,
     track_radius: f32,
@@ -19,6 +24,10 @@ pub struct Slider {
 }
 
 impl Slider {
+    pub const fn set_track_color(&mut self, track_color: TrackColor) {
+        self.track_color = track_color;
+    }
+
     pub const fn set_normalized_position(&mut self, pos: f32) {
         self.position = pos;
     }
@@ -38,7 +47,7 @@ impl Slider {
 
 pub struct SliderParams {
     pub id: String,
-    pub track_color: [f32; 4],
+    pub track_color: TrackColor,
     pub slider_color: [f32; 4],
     pub track_width: f32,
     pub track_radius: f32,
@@ -50,7 +59,7 @@ pub struct SliderParams {
 }
 
 impl SliderParams {
-    pub fn new(id: String, track_color: [f32; 4], slider_color: [f32; 4], track_width: f32,
+    pub fn new(id: String, track_color: TrackColor, slider_color: [f32; 4], track_width: f32,
                track_radius: f32, slider_radius: f32, min: f32, max: f32, position: f32, padding: Option<f32>) -> Self {
         Self {
             id,
@@ -106,10 +115,18 @@ impl UIElement for Slider {
         let size = self.total_size(ui);
         let pos0 = [at[0] + self.padding + self.track_radius.max(self.slider_radius), at[1] + size[1] / 2.0];
         let pos1 = [at[0] + size[0] - self.padding - self.track_radius.max(self.slider_radius), at[1] + size[1] / 2.0];
+        let c1 = [pos0[0], pos0[1] - self.track_radius];
+        let c2 = [pos1[0], pos1[1] + self.track_radius];
 
-        draw_list.add_circle(pos0, self.track_radius, self.track_color.clone()).filled(true).build();
-        draw_list.add_circle(pos1, self.track_radius, self.track_color.clone()).filled(true).build();
-        draw_list.add_line(pos0, pos1, self.track_color).thickness(self.track_radius * 2.0).build();
+        let [track_color_left, track_color_right] = match self.track_color {
+            TrackColor::Single(color) => [color, color],
+            TrackColor::Gradient(gradient) => gradient,
+        };
+        draw_list.add_circle(pos0, self.track_radius, track_color_left).filled(true).build();
+        draw_list.add_circle(pos1, self.track_radius, track_color_right).filled(true).build();
+        draw_list.add_rect_filled_multicolor(
+            c1, c2, track_color_left, track_color_right, track_color_right, track_color_left
+        );
         let pos = [
             self.position.interpolate(0.0, 1.0, pos0[0], pos1[0]),
             pos0[1],

@@ -11,12 +11,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_F10, VK_LSHIFT};
 use crate::rendering::popup_renderer::add_popup;
 use crate::ui::checkbox::{Checkbox, CheckboxParams};
+use crate::ui::color::{Color, ColorParams};
 use crate::ui::container::{Container, ContainerAlignment, ContainerLayout};
 use crate::ui::element::UIElement;
+use crate::ui::enum_element::{Enum, EnumParams};
 use crate::ui::input::{InputParams, InputType};
 use crate::ui::input_slider::{InputSlider, InputSliderParams};
 use crate::ui::setting::{Setting, SettingParams};
-use crate::ui::slider::{Slider, SliderParams};
+use crate::ui::slider::{Slider, SliderParams, TrackColor};
 
 lazy_static!(
     static ref IS_OPEN: AtomicBool = AtomicBool::new(false);
@@ -290,7 +292,7 @@ impl DisplaySettings {
                     visual_editor_container.with::<Setting<InputSlider>, _>(SettingParams::new(
                         format!("##{key}_label"), name.to_string(), [1.0; 4], InputSliderParams::new(
                             SliderParams::new(
-                                format!("##{key}_slider"), [0.3, 0.3, 0.3, 1.0], [0.8, 0.8, 0.8, 1.0],
+                                format!("##{key}_slider"), TrackColor::Single([0.3, 0.3, 0.3, 1.0]), [0.8, 0.8, 0.8, 1.0],
                                 100.0, 5.0, 10.0, a, b, 0.0, None
                             ),
                             InputParams::new(
@@ -314,9 +316,34 @@ impl DisplaySettings {
                         )
                     ));
                 }
-                UIType::Color => {}
+                UIType::Color => {
+                    visual_editor_container.with::<Setting<Color>, _>(SettingParams::new(
+                        format!("##{key}_label"),
+                        name.to_string(),
+                        [1.0; 4],
+                        ColorParams::new(
+                            format!("##{key}_color")
+                        ))
+                    );
+                }
                 UIType::Keys => {}
-                UIType::Enum { .. } => {}
+                UIType::Enum { variants, default, t_to_str, str_to_t } => {
+                    visual_editor_container.with::<Setting<Enum>, _>(SettingParams::new(
+                        format!("##{key}_label"),
+                        name.to_string(),
+                        [1.0; 4],
+                        EnumParams::new(
+                            format!("##{key}_enum"),
+                            variants,
+                            t_to_str,
+                            str_to_t,
+                            [0.3, 0.3, 0.3, 1.0],
+                            [1.0; 4],
+                            None,
+                            default
+                        )
+                    ));
+                }
                 UIType::Files => {}
             }
         }
