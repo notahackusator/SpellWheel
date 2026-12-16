@@ -10,13 +10,13 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_F10, VK_LSHIFT};
 use crate::rendering::popup_renderer::add_popup;
-use crate::ui::button::{Button, ButtonParams};
 use crate::ui::checkbox::{Checkbox, CheckboxParams};
-use crate::ui::container::{Container, ContainerAlignment, ContainerLayout, ContainerParams};
-use crate::ui::element::{element, UIElement, UIElementConstructor};
+use crate::ui::container::{Container, ContainerAlignment, ContainerLayout};
+use crate::ui::element::UIElement;
+use crate::ui::input::{InputParams, InputType};
+use crate::ui::input_slider::{InputSlider, InputSliderParams};
 use crate::ui::setting::{Setting, SettingParams};
 use crate::ui::slider::{Slider, SliderParams};
-use crate::ui::text::{Text, TextParams};
 
 lazy_static!(
     static ref IS_OPEN: AtomicBool = AtomicBool::new(false);
@@ -287,10 +287,30 @@ impl DisplaySettings {
                     ));
                 }
                 UIType::Slider(a, b) => {
-                    visual_editor_container.with::<Setting<Slider>, _>(SettingParams::new(
-                        format!("##{key}_label"), name.to_string(), [1.0; 4], SliderParams::new(
-                            format!("##{key}_slider"), [0.3, 0.3, 0.3, 1.0], [0.8, 0.8, 0.8, 1.0],
-                            50.0, 5.0, 10.0, a, b, None
+                    visual_editor_container.with::<Setting<InputSlider>, _>(SettingParams::new(
+                        format!("##{key}_label"), name.to_string(), [1.0; 4], InputSliderParams::new(
+                            SliderParams::new(
+                                format!("##{key}_slider"), [0.3, 0.3, 0.3, 1.0], [0.8, 0.8, 0.8, 1.0],
+                                100.0, 5.0, 10.0, a, b, 0.0, None
+                            ),
+                            InputParams::new(
+                                format!("##{key}_input"), [0.2, 0.2, 0.2, 1.0], [1.0; 4],
+                                50.0, InputType::Float(0.0), None
+                            ),
+                            Box::new(
+                                |x| InputType::Float(x)
+                            ),
+                            Box::new(
+                                |x| {
+                                    match x {
+                                        InputType::Float(x) => *x,
+                                        InputType::Text(text) => {
+                                            tracing::warn!("Unexpected input type with text: '{text}', expected float");
+                                            0.0
+                                        }
+                                    }
+                                }
+                            )
                         )
                     ));
                 }

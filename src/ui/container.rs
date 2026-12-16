@@ -61,6 +61,10 @@ impl Container {
         }
     }
 
+    pub fn get_element(&self, i: usize) -> Option<UIElementRef> {
+        self.elements.get(i).cloned()
+    }
+
     pub fn add_element(&mut self, element: UIElementRef) {
         self.elements.push(element);
     }

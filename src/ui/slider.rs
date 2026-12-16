@@ -19,6 +19,14 @@ pub struct Slider {
 }
 
 impl Slider {
+    pub const fn set_normalized_position(&mut self, pos: f32) {
+        self.position = pos;
+    }
+
+    pub const fn set_position(&mut self, pos: f32) {
+        self.position = (pos - self.min) / (self.max - self.min);
+    }
+
     pub const fn normalized_position(&self) -> f32 {
         self.position
     }
@@ -37,12 +45,13 @@ pub struct SliderParams {
     pub slider_radius: f32,
     pub min: f32,
     pub max: f32,
+    pub position: f32,
     pub padding: Option<f32>,
 }
 
 impl SliderParams {
     pub fn new(id: String, track_color: [f32; 4], slider_color: [f32; 4], track_width: f32,
-               track_radius: f32, slider_radius: f32, min: f32, max: f32, padding: Option<f32>) -> Self {
+               track_radius: f32, slider_radius: f32, min: f32, max: f32, position: f32, padding: Option<f32>) -> Self {
         Self {
             id,
             track_color,
@@ -52,6 +61,7 @@ impl SliderParams {
             slider_radius,
             min,
             max,
+            position,
             padding,
         }
     }
@@ -68,7 +78,7 @@ impl UIElementConstructor for Slider {
             track_width: params.track_width,
             track_radius: params.track_radius,
             slider_radius: params.slider_radius,
-            position: 0.0,
+            position: params.position,
             padding: params.padding.unwrap_or(container.element_padding),
             min: params.min,
             max: params.max,

@@ -27,7 +27,7 @@ impl<TParam> SettingParams<TParam> {
     }
 }
 
-impl<TElement: UIElement + UIElementConstructor<ConstructorParams = TParam>, TParam> UIElementConstructor for Setting<TElement> {
+impl<TElement: UIElement + UIElementConstructor<ConstructorParams = TParam> + 'static, TParam> UIElementConstructor for Setting<TElement> {
     type ConstructorParams = SettingParams<TParam>;
 
     fn create_in_container(container: &mut Container, params: Self::ConstructorParams) -> UIElementRef {
@@ -37,7 +37,10 @@ impl<TElement: UIElement + UIElementConstructor<ConstructorParams = TParam>, TPa
         this.with::<Text, TextParams>(TextParams::new(params.text_id, params.text, params.text_color));
         this.with::<TElement, TParam>(params.value_param);
 
-        let ptr = UIElementRef::from(this);
+        let ptr = UIElementRef::from(Setting::<TElement> {
+            container: this,
+            _marker: Default::default(),
+        });
         container.add_element(ptr.clone());
         ptr
     }

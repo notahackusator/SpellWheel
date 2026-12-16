@@ -5,3 +5,5 @@ pub mod text;
 pub mod checkbox;
 pub mod setting;
 pub mod slider;
+pub mod input;
+pub mod input_slider;
