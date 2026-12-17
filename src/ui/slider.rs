@@ -1,6 +1,7 @@
 use imgui::{DrawListMut, MouseButton, Ui};
 use crate::mouse::get_mouse_state;
 use crate::ui::container::Container;
+use crate::ui::draw_later::DrawLater;
 use crate::ui::element::{UIElement, UIElementConstructor, UIElementRef};
 use crate::util::Interpolate;
 
@@ -110,7 +111,7 @@ impl UIElement for Slider {
         ]
     }
 
-    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2]) {
+    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2], _draw_later: &mut DrawLater) {
         ui.set_cursor_screen_pos(at);
         let size = self.total_size(ui);
         let pos0 = [at[0] + self.padding + self.track_radius.max(self.slider_radius), at[1] + size[1] / 2.0];

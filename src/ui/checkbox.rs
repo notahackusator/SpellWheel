@@ -1,5 +1,6 @@
 use imgui::{DrawListMut, Ui};
 use crate::ui::container::Container;
+use crate::ui::draw_later::DrawLater;
 use crate::ui::element::{UIElement, UIElementConstructor, UIElementRef};
 
 pub struct Checkbox {
@@ -9,6 +10,7 @@ pub struct Checkbox {
     border: f32,
     padding: f32,
     pressed: bool,
+    priority: bool,
 }
 
 impl Checkbox {
@@ -23,16 +25,18 @@ pub struct CheckboxParams {
     pub check_color: [f32; 4],
     pub border: f32,
     pub padding: Option<f32>,
+    pub priority: bool,
 }
 
 impl CheckboxParams {
-    pub fn new(id: String, bg_color: [f32; 4], check_color: [f32; 4], border: f32, padding: Option<f32>) -> Self {
+    pub fn new(id: String, bg_color: [f32; 4], check_color: [f32; 4], border: f32, padding: Option<f32>, priority: bool) -> Self {
         Self {
             id,
             bg_color,
             check_color,
             border,
             padding,
+            priority,
         }
     }
 }
@@ -48,6 +52,7 @@ impl UIElementConstructor for Checkbox {
             border: params.border,
             padding: params.padding.unwrap_or(container.element_padding),
             pressed: false,
+            priority: params.priority,
         };
 
         let this = UIElementRef::from(this);
@@ -64,7 +69,7 @@ impl UIElement for Checkbox {
         [w.max(h) + self.padding * 2.0; 2]
     }
 
-    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2]) {
+    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2], _draw_later: &mut DrawLater) {
         ui.set_cursor_screen_pos(at);
         let size = self.total_size(ui);
 
@@ -83,6 +88,9 @@ impl UIElement for Checkbox {
 
         if ui.invisible_button(&self.id, size) {
             self.pressed = !self.pressed;
+        }
+        if !self.priority {
+            ui.set_item_allow_overlap();
         }
     }
 }

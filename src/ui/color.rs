@@ -1,5 +1,6 @@
 use imgui::{DrawListMut, Ui};
 use crate::ui::container::{Container, ContainerAlignment, ContainerLayout};
+use crate::ui::draw_later::DrawLater;
 use crate::ui::element::{element, UIElement, UIElementConstructor, UIElementRef};
 use crate::ui::input::{InputParams, InputType};
 use crate::ui::input_slider::{InputSlider, InputSliderParams};
@@ -41,7 +42,7 @@ impl UIElementConstructor for Color {
 
     fn create_in_container(container: &mut Container, params: Self::ConstructorParams) -> UIElementRef {
         let mut this = Container::new(
-            ContainerLayout::Horizontal, ContainerAlignment::Middle, 10.0, 10.0, 0.0
+            ContainerLayout::Horizontal, ContainerAlignment::Middle, 10.0, 10.0, [0.0; 4], 0.0
         );
         for i in 0..4 {
             this.with::<InputSlider, _>(InputSliderParams::new(
@@ -85,8 +86,8 @@ impl UIElement for Color {
         self.container.total_size(ui)
     }
 
-    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2]) {
-        self.container.draw(ui, draw_list, at);
+    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2], draw_later: &mut DrawLater) {
+        self.container.draw(ui, draw_list, at, draw_later);
         self.update();
     }
 }

@@ -1,6 +1,7 @@
 use std::marker::PhantomData;
 use imgui::{DrawListMut, Ui};
 use crate::ui::container::{Container, ContainerAlignment, ContainerLayout};
+use crate::ui::draw_later::DrawLater;
 use crate::ui::element::{UIElement, UIElementConstructor, UIElementRef};
 use crate::ui::text::{Text, TextParams};
 
@@ -32,7 +33,7 @@ impl<TElement: UIElement + UIElementConstructor<ConstructorParams = TParam> + 's
 
     fn create_in_container(container: &mut Container, params: Self::ConstructorParams) -> UIElementRef {
         let mut this = Container::new(
-            ContainerLayout::Horizontal, ContainerAlignment::Middle, 10.0, 10.0, 0.0
+            ContainerLayout::Horizontal, ContainerAlignment::Middle, 10.0, 10.0, [0.0; 4], 0.0
         );
         this.with::<Text, TextParams>(TextParams::new(params.text_id, params.text, params.text_color));
         this.with::<TElement, TParam>(params.value_param);
@@ -51,7 +52,7 @@ impl<TElement: Send + Sync> UIElement for Setting<TElement> {
         self.container.total_size(ui)
     }
 
-    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2]) {
-        self.container.draw(ui, draw_list, at)
+    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2], draw_later: &mut DrawLater) {
+        self.container.draw(ui, draw_list, at, draw_later)
     }
 }

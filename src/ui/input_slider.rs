@@ -3,6 +3,7 @@ use crate::ui::element::{element, UIElement, UIElementConstructor, UIElementRef}
 use crate::ui::input::{Input, InputParams, InputType};
 use crate::ui::slider::{Slider, SliderParams, TrackColor};
 use imgui::{DrawListMut, Ui};
+use crate::ui::draw_later::DrawLater;
 
 struct PrevStates(InputType, f32);
 
@@ -38,7 +39,7 @@ impl UIElementConstructor for InputSlider {
 
     fn create_in_container(container: &mut Container, params: Self::ConstructorParams) -> UIElementRef {
         let mut this = Container::new(
-            ContainerLayout::Horizontal, ContainerAlignment::Middle, 10.0, 10.0, 0.0
+            ContainerLayout::Horizontal, ContainerAlignment::Middle, 10.0, 10.0, [0.0; 4], 0.0
         );
         let prev_states = PrevStates(params.input_params.ty.clone(), params.slider_params.position.clone());
         this.with::<Slider, _>(params.slider_params);
@@ -60,8 +61,8 @@ impl UIElement for InputSlider {
         self.container.total_size(ui)
     }
 
-    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2]) {
-        self.container.draw(ui, draw_list, at);
+    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2], draw_later: &mut DrawLater) {
+        self.container.draw(ui, draw_list, at, draw_later);
         self.update();
     }
 }

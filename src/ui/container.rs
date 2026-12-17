@@ -1,5 +1,6 @@
 use imgui::{DrawListMut, Ui};
 use ordered_float::OrderedFloat;
+use crate::ui::draw_later::DrawLater;
 use crate::ui::element::{element, UIElement, UIElementConstructor, UIElementRef};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -45,20 +46,26 @@ pub struct Container {
     pub elements: Vec<UIElementRef>,
     pub element_margin: f32,
     pub element_padding: f32,
+    pub bg_color: [f32; 4],
     pub padding: f32,
 }
 
 impl Container {
     pub fn new(layout: ContainerLayout, alignment: ContainerAlignment, element_margin: f32,
-               element_padding: f32, padding: f32) -> Self {
+               element_padding: f32, bg_color: [f32; 4], padding: f32) -> Self {
         Self {
             layout,
             alignment,
             elements: vec![],
             element_margin,
             element_padding,
+            bg_color,
             padding,
         }
+    }
+
+    pub fn get_elements(&self) -> &[UIElementRef] {
+        &self.elements
     }
 
     pub fn get_element(&self, i: usize) -> Option<UIElementRef> {
@@ -89,17 +96,19 @@ pub struct ContainerParams {
     pub alignment: ContainerAlignment,
     pub element_margin: f32,
     pub element_padding: f32,
+    pub bg_color: [f32; 4],
     pub padding: f32,
 }
 
 impl ContainerParams {
     pub fn new(layout: ContainerLayout, alignment: ContainerAlignment, element_margin: f32,
-               element_padding: f32, padding: f32) -> Self {
+               element_padding: f32, bg_color: [f32; 4], padding: f32) -> Self {
         Self {
             layout,
             alignment,
             element_margin,
             element_padding,
+            bg_color,
             padding,
         }
     }
@@ -115,6 +124,7 @@ impl UIElementConstructor for Container {
             elements: vec![],
             element_margin: params.element_margin,
             element_padding: params.element_padding,
+            bg_color: params.bg_color,
             padding: params.padding,
         };
 
@@ -151,8 +161,10 @@ impl UIElement for Container {
         [*total_size[0] + self.padding, *total_size[1] + self.padding]
     }
 
-    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2]) {
+    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2], draw_later: &mut DrawLater) {
         let total_size = self.total_size(ui);
+        draw_list.add_rect(at, [at[0] + total_size[0], at[1] + total_size[1]], self.bg_color).filled(true).build();
+
         let inner_size = [total_size[0] - self.padding * 2.0, total_size[1] - self.padding * 2.0];
         let mut base = [at[0] + self.padding, at[1] + self.padding];
 
@@ -191,7 +203,7 @@ impl UIElement for Container {
                     ]
                 }
             };
-            element.draw(ui, draw_list, aligned_base);
+            element.draw(ui, draw_list, aligned_base, draw_later);
 
             if self.layout.horizontal() {
                 base[0] += element_size[0] + self.element_margin;

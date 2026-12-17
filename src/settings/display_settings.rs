@@ -13,6 +13,7 @@ use crate::rendering::popup_renderer::add_popup;
 use crate::ui::checkbox::{Checkbox, CheckboxParams};
 use crate::ui::color::{Color, ColorParams};
 use crate::ui::container::{Container, ContainerAlignment, ContainerLayout};
+use crate::ui::draw_later::DrawLater;
 use crate::ui::element::UIElement;
 use crate::ui::enum_element::{Enum, EnumParams};
 use crate::ui::input::{InputParams, InputType};
@@ -274,7 +275,7 @@ impl DisplaySettings {
 
     fn build_visual_editor_container() -> Container {
         let mut visual_editor_container = Container::new(
-            ContainerLayout::Vertical, ContainerAlignment::Start, 20.0, 10.0, 20.0
+            ContainerLayout::Vertical, ContainerAlignment::Start, 20.0, 10.0, [0.1, 0.1, 0.1, 1.0], 20.0
         );
         for (key, name, ui_type) in get_ui_fields() {
             let Some(name) = name else {
@@ -284,7 +285,7 @@ impl DisplaySettings {
                 UIType::Checkbox => {
                     visual_editor_container.with::<Setting<Checkbox>, _>(SettingParams::new(
                         format!("##{key}_label"), name.to_string(), [1.0; 4], CheckboxParams::new(
-                            format!("##{key}_checkbox"), [0.8, 0.8, 0.8, 1.0], [0.3, 0.3, 0.3, 1.0], 5.0, None
+                            format!("##{key}_checkbox"), [0.8, 0.8, 0.8, 1.0], [0.3, 0.3, 0.3, 1.0], 5.0, None, false
                         )
                     ));
                 }
@@ -352,7 +353,9 @@ impl DisplaySettings {
     }
 
     fn draw_visual_editor(&mut self, ui: &Ui, draw_list: &DrawListMut, inner_min: [f32; 2]) {
-        self.visual_editor_container.draw(ui, draw_list, inner_min);
+        let mut draw_later = DrawLater::new();
+        self.visual_editor_container.draw(ui, draw_list, inner_min, &mut draw_later);
+        draw_later.draw_now(ui, draw_list);
     }
     fn draw_text_editor(&self, ui: &Ui, draw_list: &DrawListMut, lh: f32, screen_min: [f32; 2],
                         screen_max: [f32; 2], mut caret_index: isize, lines: Vec<&str>,

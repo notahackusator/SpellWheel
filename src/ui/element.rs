@@ -1,8 +1,8 @@
 use crate::ui::container::Container;
 use imgui::{DrawListMut, Ui};
-use std::any::TypeId;
-use std::sync::Arc;
 use parking_lot::{MappedRwLockReadGuard, MappedRwLockWriteGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::any::TypeId;
+use std::sync::{Arc, Weak};
 
 pub trait UIElementConstructor {
     type ConstructorParams;
@@ -13,7 +13,7 @@ pub trait UIElementConstructor {
 pub trait UIElement: Send + Sync {
     fn total_size(&self, ui: &Ui) -> [f32; 2];
     
-    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2]);
+    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2], _draw_later: &mut DrawLater);
 }
 
 #[derive(Clone)]
@@ -56,12 +56,30 @@ impl UIElementRef {
     }
 }
 
+#[derive(Clone)]
+pub struct WeakUIElementRef {
+    id: TypeId,
+    ptr: Weak<RwLock<dyn UIElement>>,
+}
+
 impl<T> From<T> for UIElementRef where T: UIElement + 'static {
     fn from(value: T) -> Self {
         Self {
             id: TypeId::of::<T>(),
             ptr: Arc::new(RwLock::from(value)),
         }
+    }
+}
+
+impl WeakUIElementRef {
+    pub fn upgrade(&self) -> Option<UIElementRef> {
+        self.ptr.upgrade().map(|ptr| UIElementRef { id: self.id, ptr })
+    }
+}
+
+impl UIElementRef {
+    pub fn downgrade(&self) -> WeakUIElementRef {
+        WeakUIElementRef { id: self.id, ptr: Arc::downgrade(&self.ptr) }
     }
 }
 
@@ -80,5 +98,5 @@ macro_rules! element {
     };
 }
 
+use crate::ui::draw_later::DrawLater;
 pub(crate) use element;
-use crate::ui::enum_element::Enum;

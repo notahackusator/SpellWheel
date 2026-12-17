@@ -1,12 +1,14 @@
 use crate::settings::{FromStrFn, IntoStrFn};
 use crate::ui::button::{Button, ButtonParams};
 use crate::ui::container::{Container, ContainerAlignment, ContainerLayout};
-use crate::ui::element::{UIElement, UIElementConstructor, UIElementRef};
+use crate::ui::element::{element, UIElement, UIElementConstructor, UIElementRef, WeakUIElementRef};
 use imgui::{DrawListMut, Ui};
 use std::any::Any;
+use crate::ui::draw_later::DrawLater;
 
 pub struct Enum {
     id: String,
+    this: Option<WeakUIElementRef>,
     choice_button: Button,
     prev_pressed: bool,
     variants: Container,
@@ -47,7 +49,7 @@ impl UIElementConstructor for Enum {
 
     fn create_in_container(container: &mut Container, params: Self::ConstructorParams) -> UIElementRef {
         let mut variants = Container::new(
-            ContainerLayout::Vertical, ContainerAlignment::Middle, 5.0, 10.0, 0.0
+            ContainerLayout::Vertical, ContainerAlignment::Start, 5.0, 10.0, params.bg_color, 0.0
         );
         let mut variant_vec = Vec::new();
         for (i, variant) in params.variants.into_iter().enumerate() {
@@ -57,7 +59,8 @@ impl UIElementConstructor for Enum {
                 variant.to_string(),
                 params.bg_color,
                 params.text_color,
-                None
+                None,
+                true
             ));
             variant_vec.push(variant);
         }
@@ -69,10 +72,12 @@ impl UIElementConstructor for Enum {
             text_color: params.text_color,
             padding: params.padding.unwrap_or(container.element_padding),
             pressed: false,
+            priority: false,
         };
 
         let ptr = UIElementRef::from(Enum {
             id: params.id,
+            this: None,
             choice_button,
             prev_pressed: false,
             variants,
@@ -80,6 +85,7 @@ impl UIElementConstructor for Enum {
             selection_open: false,
             selection: params.selection,
         });
+        ptr.clone().get_mut::<Self>().unwrap().this = Some(ptr.downgrade());
         container.add_element(ptr.clone());
         ptr
     }
@@ -90,15 +96,30 @@ impl UIElement for Enum {
         self.choice_button.total_size(ui)
     }
 
-    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2]) {
-        self.choice_button.draw(ui, draw_list, at);
+    fn draw(&mut self, ui: &Ui, draw_list: &DrawListMut, at: [f32; 2], draw_later: &mut DrawLater) {
+        self.choice_button.draw(ui, draw_list, at, draw_later);
         let just_pressed = self.choice_button.pressed() && !self.prev_pressed;
         self.prev_pressed = self.choice_button.pressed();
         if just_pressed {
             self.selection_open = !self.selection_open;
         }
         if self.selection_open {
-            self.variants.draw(ui, draw_list, [at[0], at[1] + self.choice_button.total_size(ui)[1]]);
+            let this = self.this.clone().unwrap().upgrade();
+            draw_later.draw_later(0, Box::new(move |ui, draw_list, draw_later| {
+                let Some(mut this) = this else { return; };
+                element!(this: Self; else ());
+                let this = &mut *this;
+                this.variants.draw(ui, draw_list, [at[0], at[1] + this.choice_button.total_size(ui)[1]], draw_later);
+                for (i, variant) in this.variants.get_elements().iter().enumerate() {
+                    element!(variant: Button; else ());
+                    if variant.pressed {
+                        this.selection_open = false;
+                        this.selection = i;
+                        this.choice_button.text = variant.text.clone();
+                        return;
+                    }
+                }
+            }));
         }
     }
 }

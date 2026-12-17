@@ -1,5 +1,6 @@
 use imgui::{DrawListMut, Ui};
 use crate::ui::container::Container;
+use crate::ui::draw_later::DrawLater;
 use crate::ui::element::{UIElement, UIElementConstructor, UIElementRef};
 
 pub struct Text {
@@ -47,7 +48,7 @@ impl UIElement for Text {
         ui.calc_text_size(&self.text)
     }
 
-    fn draw(&mut self, _ui: &Ui, draw_list: &DrawListMut, at: [f32; 2]) {
+    fn draw(&mut self, _ui: &Ui, draw_list: &DrawListMut, at: [f32; 2], _draw_later: &mut DrawLater) {
         draw_list.add_text(at, self.text_color, &self.text);
     }
 }

@@ -98,17 +98,17 @@ settings!(
     item_wheel_enabled: bool, (Some("Item wheel enabled: "); UIType::Checkbox),
     spells_key: String, (Some("Spell wheel input: "); UIType::Keys),
     quick_items_key: String, (Some("Item wheel input: "); UIType::Keys),
-    spell_wheel_input_type: String, (Some("Spell wheel input type: "); unsafe { enum_ui_type::<InputType>() }),
-    item_wheel_input_type: String, (Some("Item wheel input type: "); unsafe { enum_ui_type::<InputType>() }),
+    spell_wheel_input_type: String, (Some("Spell wheel input type: "); unsafe { enum_ui_type::<InputType, _>(Settings::spell_wheel_input_type) }),
+    item_wheel_input_type: String, (Some("Item wheel input type: "); unsafe { enum_ui_type::<InputType, _>(Settings::item_wheel_input_type) }),
     scrolling_toggles_wheel: bool, (Some("Scrolling toggles wheel: "); UIType::Checkbox),
     use_item_on_release: bool, (Some("Use item on release: "); UIType::Checkbox),
-    style: String, (Some("Style "); unsafe { enum_ui_type::<Style>() }),
+    style: String, (Some("Style "); unsafe { enum_ui_type::<Style, _>(Settings::style) }),
     highlight_time: f32, (Some("Highlight time: "); UIType::Slider(0.0, 5.0)),
     highlight_expansion: f32, (Some("Highlight expansion: "); UIType::Slider(0.0, 5.0)),
     controller_wheel_open_delay: f32, (Some("Controller wheel open delay: "); UIType::Slider(0.0, 5.0)),
     center_on_close: bool, (Some("Center on close: "); UIType::Checkbox),
     switch_instantly: bool, (Some("Switch instantly: "); UIType::Checkbox),
-    item_names: String, (Some("Name display: "); unsafe { enum_ui_type::<ItemNames>() }),
+    item_names: String, (Some("Name display: "); unsafe { enum_ui_type::<ItemNames, _>(Settings::item_names) }),
     text_shadows: bool, (Some("Text shadows: "); UIType::Checkbox),
     icon_tint: [f32; 4], (Some("Icon tint: "); UIType::Color),
     icon_background_tint: [f32; 4], (Some("Icon background tint: "); UIType::Color),
@@ -273,10 +273,14 @@ fn into_adapter<T>(value: &dyn Any) -> &'static str where T: Into<&'static str> 
     value.downcast_ref::<T>().unwrap().clone().into()
 }
 
-unsafe fn enum_ui_type<T: for<'a> From<&'a str> + Into<&'static str> + IntoEnumIterator + Default + PartialEq + Clone + 'static>() -> UIType {
+unsafe fn enum_ui_type<
+    T: for<'a> From<&'a str> + Into<&'static str> + IntoEnumIterator + Default + PartialEq + Clone + 'static,
+    F: FnOnce(&Settings) -> T
+>(f: F) -> UIType {
+    let default = f(&Settings::read_or_default());
     UIType::Enum {
         variants: T::iter().map(|t| Box::new(t) as Box<dyn Any>).collect(),
-        default: T::iter().position(|x| x == T::default()).unwrap_or(0),
+        default: T::iter().position(|t| t == default).unwrap_or(0),
         str_to_t: from_adapter::<T, &str>,
         t_to_str: into_adapter::<T>,
     }
